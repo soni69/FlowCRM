@@ -105,6 +105,13 @@ export const updateLeadStageSchema = z.object({
 });
 export const reorderLeadStagesSchema = z.object({ ids: z.array(z.number().int().positive()).min(1) });
 
+// Закреплённый элемент ленты лида
+export const pinSchema = z.object({
+  kind: z.enum(['comment', 'task', 'call']),
+  item_id: z.number().int().positive(),
+});
+export type PinInput = z.infer<typeof pinSchema>;
+
 export const ingestCallSchema = z.object({
   phone: z.string().min(3).max(40),
   direction: z.enum(CALL_DIRECTIONS).default('in'),

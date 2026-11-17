@@ -11,7 +11,9 @@ export const leadsApi = {
     ).toString();
     return api.get<{ leads: LeadView[] }>(API.leads.list + (qs ? `?${qs}` : ''));
   },
-  one: (id: number) => api.get<{ lead: LeadView; events: LeadEvent[] }>(API.leads.one(id)),
+  one: (id: number) => api.get<{ lead: LeadView; events: LeadEvent[]; pins: LeadPin[] }>(API.leads.one(id)),
+  togglePin: (leadId: number, kind: 'comment' | 'task' | 'call', itemId: number) =>
+    api.post<{ pinned: boolean; pins: LeadPin[] }>(API.leads.pins(leadId), { kind, item_id: itemId }),
   create: (d: CreateLeadInput) => api.post<{ lead: LeadView }>(API.leads.list, d),
   update: (id: number, d: UpdateLeadInput) => api.patch<{ lead: LeadView }>(API.leads.one(id), d),
   setStatus: (id: number, status: string) => api.patch<{ lead: LeadView }>(API.leads.status(id), { status }),
@@ -29,6 +31,8 @@ export type LeadEvent = {
   payload: Record<string, unknown>; created_at: string;
   actor?: { id: number; name: string };
 };
+
+export type LeadPin = { kind: 'comment' | 'task' | 'call'; item_id: number; created_at: string };
 
 export const stagesApi = {
   list: () => api.get<{ stages: LeadStage[] }>(API.leadStages.list),

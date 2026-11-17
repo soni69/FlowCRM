@@ -8,19 +8,15 @@ import { LEAD_SOURCES } from '@crm/contracts';
 import { useLead, useUpdateLead, useDeleteLead, useStages } from '../hooks';
 import { AssigneeSelect } from '../../../modules/users';
 import { useAuth } from '../../../modules/auth';
-import { LeadComments } from '../components/LeadComments';
-import { LeadTasks } from '../components/LeadTasks';
-import { LeadCalls } from '../components/LeadCalls';
+import { LeadFeed } from '../components/LeadFeed';
 import { LeadFormModal } from '../components/LeadFormModal';
 import { formatDateTime } from '../../../shared/utils/format';
 import { ApiError } from '../../../shared/api/client';
 import type { LeadEvent } from '../api';
 
-type Tab = 'comments' | 'tasks' | 'calls' | 'history';
+type Tab = 'feed' | 'history';
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'comments', label: 'Комментарии' },
-  { id: 'tasks', label: 'Задачи' },
-  { id: 'calls', label: 'Звонки' },
+  { id: 'feed', label: 'Лента' },
   { id: 'history', label: 'История' },
 ];
 
@@ -41,6 +37,9 @@ const EVENT_LABELS: Record<string, (p: Record<string, unknown>) => string> = {
   comment: () => 'Комментарий',
   call: (p) => `Звонок ${p.direction === 'in' ? 'входящий' : 'исходящий'}, ${Math.round(Number(p.duration_sec) / 60)} мин`,
   recording: () => 'Загружена запись разговора',
+  task_created: (p) => `Создана задача «${p.title}»`,
+  task_status: (p) => `Задача «${p.title}» → ${p.to}`,
+  task_deleted: (p) => `Удалена задача «${p.title}»`,
 };
 
 function LeadHistory({ events }: { events: LeadEvent[] }) {
@@ -67,10 +66,11 @@ export function LeadPage() {
   const { data, isLoading } = useLead(leadId);
   const lead = data?.lead;
   const events = data?.events ?? [];
+  const pins = data?.pins ?? [];
   const update = useUpdateLead(leadId);
   const del = useDeleteLead();
   const { data: stages = [] } = useStages();
-  const [tab, setTab] = useState<Tab>('comments');
+  const [tab, setTab] = useState<Tab>('feed');
   const [confirmDel, setConfirmDel] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState('');
@@ -131,14 +131,9 @@ export function LeadPage() {
 
           <Textarea value={comment} onChange={(e) => setComment(e.target.value)} onBlur={saveComment} disabled={!editable} placeholder="Заметки по лиду: что продаём, нюансы, договорённости…" className="mb-4" />
 
-          <Tabs tabs={TABS.map((t) => ({
-            ...t,
-            count: t.id === 'comments' ? lead.counts?.comments : t.id === 'tasks' ? lead.counts?.tasks : t.id === 'calls' ? lead.counts?.calls : undefined,
-          }))} value={tab} onChange={setTab} />
+          <Tabs tabs={TABS} value={tab} onChange={setTab} />
           <div className="pt-4">
-            {tab === 'comments' && <LeadComments leadId={lead.id} />}
-            {tab === 'tasks' && <LeadTasks leadId={lead.id} />}
-            {tab === 'calls' && <LeadCalls leadId={lead.id} phone={lead.phone} />}
+            {tab === 'feed' && <LeadFeed leadId={lead.id} phone={lead.phone} pins={pins} />}
             {tab === 'history' && <LeadHistory events={events} />}
           </div>
         </div>

@@ -45,6 +45,7 @@ export const API = {
     status: (id: number) => `/api/leads/${id}/status`,
     comments: (id: number) => `/api/leads/${id}/comments`,
     calls: (id: number) => `/api/leads/${id}/calls`,
+    pins: (id: number) => `/api/leads/${id}/pins`,
     byPhone: '/api/leads/by-phone',
     import: '/api/leads/import',
     exportCsv: '/api/leads/export.csv',

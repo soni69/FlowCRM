@@ -201,4 +201,21 @@ export function createCallRow({ lead_id, user_id, phone, direction, duration_sec
 export const setCallRecording = (id, filename, origName) =>
   q.run('UPDATE lead_calls SET recording_name = ?, recording_orig = ? WHERE id = ?', filename, origName, id);
 
+// ---- Закрепы ленты ----
+export const listPins = (leadId) =>
+  q.all('SELECT kind, item_id, created_at FROM lead_pins WHERE lead_id = ?', leadId);
+
+// Переключение закрепа; возвращает новое состояние
+export function togglePin(leadId, kind, itemId) {
+  const exists = q.get(
+    'SELECT 1 FROM lead_pins WHERE lead_id = ? AND kind = ? AND item_id = ?', leadId, kind, itemId,
+  );
+  if (exists) {
+    q.run('DELETE FROM lead_pins WHERE lead_id = ? AND kind = ? AND item_id = ?', leadId, kind, itemId);
+    return false;
+  }
+  q.run('INSERT INTO lead_pins (lead_id, kind, item_id) VALUES (?,?,?)', leadId, kind, itemId);
+  return true;
+}
+
 export { tx, q, now };

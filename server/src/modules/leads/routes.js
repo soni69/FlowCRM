@@ -5,7 +5,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import {
   createLeadSchema, updateLeadSchema, createLeadStageSchema, updateLeadStageSchema,
-  reorderLeadStagesSchema, ingestCallSchema, createCommentSchema,
+  reorderLeadStagesSchema, ingestCallSchema, createCommentSchema, pinSchema,
 } from '@crm/contracts';
 import { asyncH, parseBody, httpError } from '../../core/errors.js';
 import { upload } from '../../core/uploads.js';
@@ -15,6 +15,7 @@ import {
   listStages, createStage, updateStage, deleteStage, reorderStages,
   listComments, getComment, listCalls, listAllCalls, getCall, setCallRecording,
   recordLeadEvent, listLeadEvents, getLead, findLeadByPhone, attachView, stageByKey, q,
+  listPins, togglePin,
 } from './repo.js';
 import { requirePermission } from '../roles/index.js';
 
@@ -116,6 +117,7 @@ leadsRouter.get('/api/leads/:id', asyncH(async (req, res) => {
   res.json({
     lead: attachView([lead])[0],
     events: listLeadEvents(lead.id),
+    pins: listPins(lead.id),
   });
 }));
 
@@ -131,6 +133,15 @@ leadsRouter.patch('/api/leads/:id/status', asyncH(async (req, res) => {
 leadsRouter.delete('/api/leads/:id', asyncH(async (req, res) => {
   deleteLead(req.user, Number(req.params.id));
   res.status(204).end();
+}));
+
+// ---- Закрепы ленты ----
+leadsRouter.post('/api/leads/:id/pins', asyncH(async (req, res) => {
+  const lead = mustSeeLead(req.user, Number(req.params.id));
+  if (!canEditLead(req.user, lead)) throw httpError(403, 'Недостаточно прав');
+  const { kind, item_id } = parseBody(pinSchema, req.body);
+  const pinned = togglePin(lead.id, kind, item_id);
+  res.json({ pinned, pins: listPins(lead.id) });
 }));
 
 // ---- Комментарии к лиду ----

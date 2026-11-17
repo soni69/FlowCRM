@@ -211,6 +211,13 @@ CREATE TABLE IF NOT EXISTS lead_events (
   payload    TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS lead_pins (
+  lead_id    INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('comment','task','call')),
+  item_id    INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (lead_id, kind, item_id)
+);
 CREATE TABLE IF NOT EXISTS lead_calls (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   lead_id        INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,

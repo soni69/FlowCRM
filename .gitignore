@@ -8,3 +8,4 @@ uploads/*
 .DS_Store
 *.tar.gz
 .env.production
+*.tsbuildinfo

@@ -58,6 +58,17 @@ export const useSetLeadStatus = () =>
 export const useDeleteLead = () =>
   useLeadMutation((id: number) => leadsApi.remove(id), 'Лид удалён');
 
+export function useTogglePin(leadId: number) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: ({ kind, item_id }: { kind: 'comment' | 'task' | 'call'; item_id: number }) =>
+      leadsApi.togglePin(leadId, kind, item_id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['lead', leadId] }),
+    onError: (e) => toast(e instanceof ApiError ? e.message : 'Ошибка', 'err'),
+  });
+}
+
 export function useStageMutations() {
   const qc = useQueryClient();
   const toast = useToast();

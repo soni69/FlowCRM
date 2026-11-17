@@ -3,6 +3,7 @@ import {
   can, canSeeTask, canChangeStatus, canEditTask, canAssign, canDeleteTask, taskInvolvement,
 } from '../roles/index.js';
 import { recordEvent } from '../history/index.js';
+import { recordLeadEvent } from '../leads/repo.js';
 import { columnByKey } from '../columns/index.js';
 import { projectExists } from '../projects/index.js';
 import { notify } from '../notifications/index.js';
@@ -65,6 +66,7 @@ export function createTask(user, data) {
     setTaskMembers(id, data.participant_ids ?? [], data.observer_ids ?? []);
     setTaskTags(id, data.tag_ids ?? []);
     recordEvent(id, user.id, 'created', { title: data.title });
+    if (data.lead_id) recordLeadEvent(data.lead_id, user.id, 'task_created', { task_id: id, title: data.title });
     return id;
   })();
   return attachView([getTask(id)])[0];
@@ -139,6 +141,7 @@ export function setStatus(user, id, status) {
   tx(() => {
     updateTaskRow(id, { status });
     recordEvent(id, user.id, 'status', { from: task.status, to: status });
+    if (task.lead_id) recordLeadEvent(task.lead_id, user.id, 'task_status', { task_id: id, title: task.title, to: status });
     // Автоподзадачи при входе в колонку
     for (const title of target.auto_subtasks) {
       const { lastInsertRowid } = q.run(
@@ -167,6 +170,7 @@ export function setRecurrence(user, id, freq) {
 export function deleteTask(user, id) {
   const task = mustSeeTask(user, id);
   if (!canDeleteTask(user, task)) throw httpError(403, 'Нет прав на удаление');
+  if (task.lead_id) recordLeadEvent(task.lead_id, user.id, 'task_deleted', { task_id: id, title: task.title });
   deleteTaskRow(id);
 }
 
