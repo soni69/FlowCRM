@@ -7,7 +7,7 @@ import { SprintsPage, SprintBoardPage } from '../modules/sprints';
 import { ReportsPage } from '../modules/reports';
 import { UsersPage, ContactsPage } from '../modules/users';
 import { ProjectsPage, ProjectPage } from '../modules/projects';
-import { SalesBoardPage, LeadPage, CallsPage } from '../modules/leads';
+import { SalesBoardPage, LeadPage, CallsPage, LeadContactsPage } from '../modules/leads';
 import { Layout } from './layout';
 
 function Protected() {
@@ -39,6 +39,7 @@ export const router = createBrowserRouter([
         children: [
           { path: '/', element: <BoardPage /> },
           { path: '/sales', element: <SalesBoardPage /> },
+          { path: '/sales/contacts', element: <LeadContactsPage /> },
           { path: '/sales/calls', element: <CallsPage /> },
           { path: '/leads/:id', element: <LeadPage /> },
           { path: '/tasks/new', element: <NewTaskPage /> },

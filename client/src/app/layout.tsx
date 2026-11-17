@@ -21,6 +21,7 @@ const icons = {
   team: <I><circle cx="5.5" cy="5.5" r="2.2"/><path d="M1.8 13.4c.6-2 2-3 3.7-3s3.1 1 3.7 3"/><circle cx="11" cy="6" r="1.8"/><path d="M11.4 10.6c1.6.1 2.6 1 3 2.6"/></I>,
   users: <I><circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 13.6c.7-2.4 2.4-3.6 4.5-3.6s3.8 1.2 4.5 3.6"/></I>,
   funnel: <I><path d="M2 3h12l-4.5 5.5V13l-3-1.5V8.5L2 3z"/></I>,
+  contacts: <I><rect x="2" y="1.8" width="12" height="12.4" rx="1.8"/><circle cx="8" cy="6.6" r="2.1"/><path d="M4.6 12c.7-1.8 1.9-2.6 3.4-2.6s2.7.8 3.4 2.6"/></I>,
   phone: <I><path d="M3.5 2h3l1.5 4-2 1.5a9 9 0 0 0 3.5 3.5L11 9.5l4 1.5v3a1 1 0 0 1-1.1 1A12.5 12.5 0 0 1 2.5 3.1 1 1 0 0 1 3.5 2z"/></I>,
 };
 
@@ -30,6 +31,7 @@ const NAV_GROUPS = [
     label: 'Продажи',
     items: [
       { to: '/sales', label: 'Воронка', end: true, icon: icons.funnel },
+      { to: '/sales/contacts', label: 'Контакты', icon: icons.contacts },
       { to: '/sales/calls', label: 'Звонки', icon: icons.phone },
     ],
   },
