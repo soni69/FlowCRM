@@ -1,0 +1,18 @@
+services:
+  flowcrm:
+    build: .
+    container_name: flowcrm
+    ports:
+      - "8080:3001"   # сайт на http://<IP>:8080 — отдельно от TeamManager
+    env_file: .env.production
+    environment:
+      DATA_DIR: /app/data
+      UPLOADS_DIR: /app/uploads
+    volumes:
+      - fc_data:/app/data
+      - fc_uploads:/app/uploads
+    restart: unless-stopped
+
+volumes:
+  fc_data:
+  fc_uploads:
