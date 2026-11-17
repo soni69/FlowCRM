@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Tabs, Button, Field, Input, Textarea, Select,
+  Tabs, Button, Field, Input, Textarea,
   ConfirmDialog, Dropdown, DropdownItem, useToast, PageSpinner,
 } from '../../../shared/ui';
 import { LEAD_SOURCES } from '@crm/contracts';
@@ -9,6 +9,7 @@ import { useLead, useUpdateLead, useDeleteLead, useStages } from '../hooks';
 import { AssigneeSelect } from '../../../modules/users';
 import { useAuth } from '../../../modules/auth';
 import { LeadFeed } from '../components/LeadFeed';
+import { LeadStageBar } from '../components/LeadStageBar';
 import { LeadFormModal } from '../components/LeadFormModal';
 import { formatDateTime } from '../../../shared/utils/format';
 import { ApiError } from '../../../shared/api/client';
@@ -102,15 +103,6 @@ export function LeadPage() {
     <div className="mx-auto max-w-6xl p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <BackLink />
-        <Select
-          value={lead.status}
-          disabled={!editable}
-          onChange={(e) => patch({ status: e.target.value })}
-          className="h-8 w-44 text-xs font-medium"
-          style={{ borderColor: stage?.color }}
-        >
-          {stages.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
-        </Select>
         {stage?.outcome && (
           <span className="rounded px-2 py-1 text-[11px] font-semibold" style={{ background: stage.color + '22', color: stage.color }}>
             {stage.outcome === 'won' ? 'Сделка выиграна' : 'Сделка проиграна'}
@@ -122,6 +114,13 @@ export function LeadPage() {
           {user?.role !== 'manager' && <DropdownItem danger onClick={() => setConfirmDel(true)}>Удалить лида</DropdownItem>}
         </Dropdown>
       </div>
+
+      <LeadStageBar
+        stages={stages}
+        current={lead.status}
+        editable={editable}
+        onSelect={(key) => patch({ status: key })}
+      />
 
       <div className="flex flex-col gap-4 lg:flex-row">
         {/* Основной контент */}
