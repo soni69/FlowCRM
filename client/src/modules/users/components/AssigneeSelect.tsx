@@ -1,16 +1,11 @@
 import { Select } from '../../../shared/ui';
 import { useUsers } from '../hooks';
-import { useProjects } from '../../projects/hooks';
 
-export function AssigneeSelect({ value, onChange, allowEmpty = true, label, projectId }: {
+export function AssigneeSelect({ value, onChange, allowEmpty = true, label }: {
   value: number | null | undefined; onChange: (id: number | null) => void;
-  allowEmpty?: boolean; label?: string; projectId?: number | null;
+  allowEmpty?: boolean; label?: string;
 }) {
-  const { data: all = [] } = useUsers();
-  const { data: projects = [] } = useProjects();
-  // Если задан проект — только его участники
-  const memberIds = projectId ? new Set(projects.find((p) => p.id === projectId)?.member_ids ?? []) : null;
-  const users = memberIds ? all.filter((u) => memberIds.has(u.id)) : all;
+  const { data: users = [] } = useUsers();
   return (
     <Select
       value={value ?? ''}

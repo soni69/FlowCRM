@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.widget.Button
 import android.widget.CheckBox
@@ -54,7 +55,7 @@ class MainActivity : Activity() {
         }
         setContentView(R.layout.activity_main)
 
-        findViewById<TextView>(R.id.tv_user).text = "${app.session.userName}\n${app.session.userEmail}"
+        findViewById<TextView>(R.id.tv_user).text = "${app.session.userName}\n${app.session.userLogin}"
         findViewById<TextView>(R.id.tv_server).text = app.session.baseUrl
 
         findViewById<CheckBox>(R.id.cb_autocreate).apply {
@@ -70,6 +71,9 @@ class MainActivity : Activity() {
             requestPermissions(requiredPermissions, 1)
             if (!Settings.canDrawOverlays(this)) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            }
+            if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
             }
         }
         findViewById<Button>(R.id.btn_sync_contacts).setOnClickListener {
@@ -103,6 +107,9 @@ class MainActivity : Activity() {
             else append("Разрешения: не хватает ${missing.size} — нажмите «Выдать разрешения»")
             append('\n')
             append(if (Settings.canDrawOverlays(this@MainActivity)) "Оверлей: разрешён" else "Оверлей: не разрешён")
+            append('\n')
+            val allFiles = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+            append(if (allFiles) "Файлы: полный доступ" else "Файлы: нет полного доступа")
             append('\n')
             append("Лидов в кэше: ${runCatching { LeadsCache(this@MainActivity).size }.getOrDefault(0)}")
         }

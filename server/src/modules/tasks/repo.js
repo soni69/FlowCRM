@@ -18,7 +18,7 @@ export function attachView(tasks) {
   const userIds = [...new Set(tasks.flatMap((t) => [t.assignee_id, t.creator_id]).filter(Boolean))];
   const users = userIds.length
     ? Object.fromEntries(
-        q.all(`SELECT id,name,email,role,created_at FROM users WHERE id IN (${userIds.map(() => '?').join(',')})`, ...userIds)
+        q.all(`SELECT id,name,login,role,created_at FROM users WHERE id IN (${userIds.map(() => '?').join(',')})`, ...userIds)
           .map((u) => [u.id, u]),
       )
     : {};
@@ -28,7 +28,7 @@ export function attachView(tasks) {
      WHERE tt.task_id IN (${ph})`, ...ids,
   );
   const memRows = q.all(
-    `SELECT tm.task_id, tm.user_id, tm.kind, u.name, u.email, u.role, u.created_at
+    `SELECT tm.task_id, tm.user_id, tm.kind, u.name, u.login, u.role, u.created_at
      FROM task_members tm JOIN users u ON u.id = tm.user_id WHERE tm.task_id IN (${ph})`, ...ids,
   );
   const countRows = q.all(
@@ -41,14 +41,6 @@ export function attachView(tasks) {
        (SELECT COALESCE(SUM(te.minutes),0) FROM time_entries te WHERE te.task_id = t.id)   AS time_spent
      FROM tasks t WHERE t.id IN (${ph})`, ...ids,
   );
-
-  const projectIds = [...new Set(tasks.map((t) => t.project_id).filter(Boolean))];
-  const projects = projectIds.length
-    ? Object.fromEntries(q.all(
-        `SELECT id, name, color, lead_id FROM projects WHERE id IN (${projectIds.map(() => '?').join(',')})`,
-        ...projectIds,
-      ).map((p) => [p.id, p]))
-    : {};
 
   const leadIds = [...new Set(tasks.map((t) => t.lead_id).filter(Boolean))];
   const leadMap = leadIds.length
@@ -71,14 +63,13 @@ export function attachView(tasks) {
   return tasks.map((t) => ({
     ...parseRec(t),
     done: done.has(t.status),
-    project: t.project_id ? (projects[t.project_id] ?? null) : null,
     lead: t.lead_id ? (leadMap[t.lead_id] ?? null) : null,
     assignee: t.assignee_id ? (users[t.assignee_id] ?? null) : null,
     creator: users[t.creator_id],
     tags: (tagsByTask.get(t.id) ?? []).map(({ id, name, color }) => ({ id, name, color })),
     members: (memByTask.get(t.id) ?? []).map((m) => ({
       user_id: m.user_id, kind: m.kind,
-      user: { id: m.user_id, name: m.name, email: m.email, role: m.role, created_at: m.created_at },
+      user: { id: m.user_id, name: m.name, login: m.login, role: m.role, created_at: m.created_at },
     })),
     counts: countsByTask.get(t.id),
   }));
@@ -96,12 +87,12 @@ export function listTasks(user, extraWhere = '1=1', extraParams = []) {
 export function createTaskRow(data, creatorId) {
   const { lastInsertRowid } = q.run(
     `INSERT INTO tasks (title, description, status, priority, start_date, due_date, due_time,
-       assignee_id, creator_id, parent_id, sprint_id, project_id, lead_id, time_estimate)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       assignee_id, creator_id, parent_id, sprint_id, lead_id, time_estimate)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     data.title, data.description ?? '', firstColumnKey(), data.priority ?? 'medium',
     data.start_date ?? null, data.due_date ?? null, data.due_time ?? null,
     data.assignee_id ?? null, creatorId, data.parent_id ?? null,
-    data.sprint_id ?? null, data.project_id ?? null, data.lead_id ?? null, data.time_estimate ?? 0,
+    data.sprint_id ?? null, data.lead_id ?? null, data.time_estimate ?? 0,
   );
   return Number(lastInsertRowid);
 }

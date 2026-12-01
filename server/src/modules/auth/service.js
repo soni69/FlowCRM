@@ -26,16 +26,16 @@ export function destroySession(req, res) {
   res.clearCookie(COOKIE, { path: '/' });
 }
 
-export function findUserByEmail(email) {
-  return q.get('SELECT * FROM users WHERE email = ?', email);
+export function findUserByLogin(login) {
+  return q.get('SELECT * FROM users WHERE login = ?', login);
 }
 
-export function createUser({ name, email, password, role = 'manager' }) {
+export function createUser({ name, login, password, role = 'manager' }) {
   const hash = bcrypt.hashSync(password, 10);
   const { lastInsertRowid } = q.run(
-    'INSERT INTO users (name, email, password_hash, role) VALUES (?,?,?,?)', name, email, hash, role,
+    'INSERT INTO users (name, login, password_hash, role) VALUES (?,?,?,?)', name, login, hash, role,
   );
-  return q.get('SELECT id, name, email, role, created_at FROM users WHERE id = ?', Number(lastInsertRowid));
+  return q.get('SELECT id, name, login, role, created_at FROM users WHERE id = ?', Number(lastInsertRowid));
 }
 
 export function checkPassword(user, password) {
@@ -47,13 +47,13 @@ export function requireAuth(req, _res, next) {
   const token = req.cookies?.[COOKIE];
   if (!token) return next(httpError(401, 'Требуется вход'));
   const row = q.get(
-    `SELECT u.id, u.name, u.email, u.role, u.created_at, s.expires_at
+    `SELECT u.id, u.name, u.login, u.role, u.created_at, s.expires_at
      FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?`, token,
   );
   if (!row || row.expires_at < now()) {
     return next(httpError(401, 'Сессия истекла, войдите снова'));
   }
-  req.user = { id: row.id, name: row.name, email: row.email, role: row.role, created_at: row.created_at };
+  req.user = { id: row.id, name: row.name, login: row.login, role: row.role, created_at: row.created_at };
   req.sessionToken = token;
   next();
 }

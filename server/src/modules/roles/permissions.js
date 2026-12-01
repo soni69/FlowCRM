@@ -1,6 +1,6 @@
 // Матрица прав — единственное место, где она определена на сервере.
 // Зеркало для UI: client/src/modules/roles/permissions.ts
-// manager — исполнитель в проектах; lead — тимлид проекта; admin — владелец всего.
+// manager — исполнитель; lead — тимлид доски (видит все задачи, назначает); admin — владелец всего.
 const MANAGER = [
   'task.create',
   'task.status.own',
@@ -12,7 +12,9 @@ const MANAGER = [
 ];
 const LEAD = [
   ...MANAGER,
-  'project.manage',   // создавать проекты, управлять своими проектами (участники, задачи)
+  'task.view.all',    // видит все задачи доски
+  'task.status.any',
+  'task.assign.any',
   'board.manage',     // колонки канбана, теги, спринты
   'report.team',
   'transfer.all',

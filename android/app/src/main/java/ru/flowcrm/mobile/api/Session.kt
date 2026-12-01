@@ -2,6 +2,7 @@ package ru.flowcrm.mobile.api
 
 import android.content.Context
 import android.content.SharedPreferences
+import ru.flowcrm.mobile.BuildConfig
 
 // Хранилище сессии: адрес сервера, кука tt_session, текущий пользователь
 class Session(context: Context) {
@@ -9,8 +10,11 @@ class Session(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("flowcrm_session", Context.MODE_PRIVATE)
 
+    // Адрес сервера: вшитый при сборке (BuildConfig.SERVER_URL) либо введённый вручную
     var baseUrl: String
-        get() = prefs.getString("base_url", "")?.trimEnd('/') ?: ""
+        get() = BuildConfig.SERVER_URL.ifBlank {
+            prefs.getString("base_url", "") ?: ""
+        }.trimEnd('/')
         set(v) = prefs.edit().putString("base_url", v.trimEnd('/')).apply()
 
     var cookie: String?
@@ -21,9 +25,13 @@ class Session(context: Context) {
         get() = prefs.getString("user_name", "") ?: ""
         set(v) = prefs.edit().putString("user_name", v).apply()
 
-    var userEmail: String
-        get() = prefs.getString("user_email", "") ?: ""
-        set(v) = prefs.edit().putString("user_email", v).apply()
+    var userLogin: String
+        get() = prefs.getString("user_login", "") ?: ""
+        set(v) = prefs.edit().putString("user_login", v).apply()
+
+    var userId: Long
+        get() = prefs.getLong("user_id", 0L)
+        set(v) = prefs.edit().putLong("user_id", v).apply()
 
     /** Метка последнего прочитанного журнала звонков (мс). */
     var lastCallLogSync: Long
@@ -44,7 +52,7 @@ class Session(context: Context) {
 
     fun logout() {
         prefs.edit()
-            .remove("cookie").remove("user_name").remove("user_email")
+            .remove("cookie").remove("user_name").remove("user_login").remove("user_id")
             .apply()
     }
 }

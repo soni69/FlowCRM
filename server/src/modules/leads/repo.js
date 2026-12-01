@@ -75,7 +75,7 @@ export function attachView(leads) {
   const userIds = [...new Set(leads.flatMap((l) => [l.assignee_id, l.creator_id]).filter(Boolean))];
   const users = userIds.length
     ? Object.fromEntries(
-        q.all(`SELECT id,name,email,role,created_at FROM users WHERE id IN (${userIds.map(() => '?').join(',')})`, ...userIds)
+        q.all(`SELECT id,name,login,role,created_at FROM users WHERE id IN (${userIds.map(() => '?').join(',')})`, ...userIds)
           .map((u) => [u.id, u]),
       )
     : {};
@@ -137,12 +137,12 @@ export const deleteLeadRow = (id) => q.run('DELETE FROM leads WHERE id = ?', id)
 // ---- Комментарии ----
 export const listComments = (leadId) =>
   q.all(
-    `SELECT c.*, u.name, u.email, u.role, u.created_at AS u_created
+    `SELECT c.*, u.name, u.login, u.role, u.created_at AS u_created
      FROM lead_comments c JOIN users u ON u.id = c.author_id
      WHERE c.lead_id = ? ORDER BY c.id ASC`, leadId,
   ).map((c) => ({
     id: c.id, lead_id: c.lead_id, author_id: c.author_id, body: c.body, created_at: c.created_at,
-    author: { id: c.author_id, name: c.name, email: c.email, role: c.role, created_at: c.u_created },
+    author: { id: c.author_id, name: c.name, login: c.login, role: c.role, created_at: c.u_created },
   }));
 
 export const getComment = (id) => q.get('SELECT * FROM lead_comments WHERE id = ?', id);
@@ -157,19 +157,19 @@ export function recordLeadEvent(leadId, actorId, type, payload = {}) {
 
 export const listLeadEvents = (leadId, limit = 200) =>
   q.all(
-    `SELECT e.*, u.name AS actor_name, u.email AS actor_email, u.role AS actor_role, u.created_at AS actor_created
+    `SELECT e.*, u.name AS actor_name, u.login AS actor_login, u.role AS actor_role, u.created_at AS actor_created
      FROM lead_events e JOIN users u ON u.id = e.actor_id
      WHERE e.lead_id = ? ORDER BY e.id DESC LIMIT ?`, leadId, limit,
   ).map((e) => ({
     id: e.id, lead_id: e.lead_id, actor_id: e.actor_id, type: e.type,
     payload: JSON.parse(e.payload), created_at: e.created_at,
-    actor: { id: e.actor_id, name: e.actor_name, email: e.actor_email, role: e.actor_role, created_at: e.actor_created },
+    actor: { id: e.actor_id, name: e.actor_name, login: e.actor_login, role: e.actor_role, created_at: e.actor_created },
   }));
 
 // ---- Звонки ----
 const withCallUser = (c) => ({
   ...c,
-  user: c.user_id ? q.get('SELECT id, name, email, role, created_at FROM users WHERE id = ?', c.user_id) : null,
+  user: c.user_id ? q.get('SELECT id, name, login, role, created_at FROM users WHERE id = ?', c.user_id) : null,
 });
 
 export const listCalls = (leadId) =>
@@ -200,6 +200,60 @@ export function createCallRow({ lead_id, user_id, phone, direction, duration_sec
 
 export const setCallRecording = (id, filename, origName) =>
   q.run('UPDATE lead_calls SET recording_name = ?, recording_orig = ? WHERE id = ?', filename, origName, id);
+
+// Запись загружена — пометить на транскрибацию (воркер подхватит)
+export const markTranscriptionPending = (table, id) =>
+  q.run(`UPDATE ${table} SET transcription = NULL, transcription_status = 'pending', transcribe_attempts = 0 WHERE id = ?`, id);
+
+// ---- Неопознанные звонки (без лида) ----
+export function createOrphanCall({ user_id, phone, direction, duration_sec, started_at }) {
+  const { lastInsertRowid } = q.run(
+    `INSERT INTO orphan_calls (user_id, phone, direction, duration_sec, started_at)
+     VALUES (?,?,?,?,?)`,
+    user_id ?? null, phone ?? '', direction ?? 'out', duration_sec ?? 0, started_at,
+  );
+  return Number(lastInsertRowid);
+}
+
+export const getOrphanCall = (id) => q.get('SELECT * FROM orphan_calls WHERE id = ?', id);
+
+export const setOrphanRecording = (id, filename, origName) =>
+  q.run('UPDATE orphan_calls SET recording_name = ?, recording_orig = ? WHERE id = ?', filename, origName, id);
+
+export const deleteOrphanCall = (id) => q.run('DELETE FROM orphan_calls WHERE id = ?', id);
+
+// Когда появляется лид с номером — переносим в него все неопознанные звонки с этого номера.
+// Менеджер переносит только свои сироты, тимлид/админ — всех.
+export function attachOrphansToLead(lead, user = null) {
+  const n = normPhone(lead?.phone);
+  if (!lead || n.length < 5) return 0;
+  const suffix = n.slice(-10);
+  let moved = 0;
+  for (const oc of q.all('SELECT * FROM orphan_calls')) {
+    if (normPhone(oc.phone).slice(-10) !== suffix) continue;
+    if (user?.role === 'manager' && oc.user_id !== user.id) continue;
+    const callId = createCallRow({
+      lead_id: lead.id, user_id: oc.user_id, phone: oc.phone,
+      direction: oc.direction, duration_sec: oc.duration_sec, started_at: oc.started_at,
+    });
+    if (oc.recording_name) {
+      setCallRecording(callId, oc.recording_name, oc.recording_orig);
+      q.run('UPDATE lead_calls SET transcription = ?, transcription_status = ? WHERE id = ?',
+        oc.transcription, oc.transcription_status, callId);
+    }
+    deleteOrphanCall(oc.id);
+    moved += 1;
+  }
+  return moved;
+}
+
+// Менеджер видит свои, тимлид и админ — все
+export const listOrphanCalls = (user) =>
+  q.all(
+    `SELECT * FROM orphan_calls ${user.role === 'manager' ? 'WHERE user_id = ?' : ''}
+     ORDER BY started_at DESC LIMIT 500`,
+    ...(user.role === 'manager' ? [user.id] : []),
+  ).map(withCallUser);
 
 // ---- Закрепы ленты ----
 export const listPins = (leadId) =>

@@ -1,12 +1,11 @@
 import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
 import { PageSpinner } from '../shared/ui';
 import { useAuth, LoginPage } from '../modules/auth';
-import { BoardPage, TaskPage, NewTaskPage } from '../modules/tasks';
+import { TaskPage, NewTaskPage } from '../modules/tasks';
 import { GanttPage } from '../modules/gantt';
 import { SprintsPage, SprintBoardPage } from '../modules/sprints';
 import { ReportsPage } from '../modules/reports';
 import { UsersPage, ContactsPage } from '../modules/users';
-import { ProjectsPage, ProjectPage } from '../modules/projects';
 import { SalesBoardPage, LeadPage, CallsPage, LeadContactsPage } from '../modules/leads';
 import { Layout } from './layout';
 
@@ -37,7 +36,7 @@ export const router = createBrowserRouter([
       {
         element: <Layout />,
         children: [
-          { path: '/', element: <BoardPage /> },
+          { path: '/', element: <Navigate to="/sales" replace /> },
           { path: '/sales', element: <SalesBoardPage /> },
           { path: '/sales/contacts', element: <LeadContactsPage /> },
           { path: '/sales/calls', element: <CallsPage /> },
@@ -50,8 +49,6 @@ export const router = createBrowserRouter([
           { path: '/reports', element: <ReportsPage /> },
           { path: '/users', element: <UsersPage /> },
           { path: '/contacts', element: <ContactsPage /> },
-          { path: '/projects', element: <ProjectsPage /> },
-          { path: '/projects/:id', element: <ProjectPage /> },
         ],
       },
     ],

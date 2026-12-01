@@ -13,10 +13,8 @@ const I = ({ children }: { children: React.ReactNode }) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
 );
 const icons = {
-  kanban: <I><rect x="1.5" y="2.5" width="3.6" height="11" rx="1"/><rect x="6.2" y="2.5" width="3.6" height="7.5" rx="1"/><rect x="10.9" y="2.5" width="3.6" height="9" rx="1"/></I>,
   gantt: <I><path d="M2 4h6M5 8h9M2 12h8"/><path d="M2 4h.01"/></I>,
   sprint: <I><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.7 1.8v2.6h-2.6"/></I>,
-  project: <I><path d="M1.8 4.2v7.6a1.4 1.4 0 0 0 1.4 1.4h9.6a1.4 1.4 0 0 0 1.4-1.4V6a1.4 1.4 0 0 0-1.4-1.4H8.4L6.8 3a1.4 1.4 0 0 0-1-.4H3.2a1.4 1.4 0 0 0-1.4 1.4Z"/></I>,
   report: <I><path d="M3 13.5h10"/><path d="M4.5 10V7M8 10V4.5M11.5 10v-3"/></I>,
   team: <I><circle cx="5.5" cy="5.5" r="2.2"/><path d="M1.8 13.4c.6-2 2-3 3.7-3s3.1 1 3.7 3"/><circle cx="11" cy="6" r="1.8"/><path d="M11.4 10.6c1.6.1 2.6 1 3 2.6"/></I>,
   users: <I><circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 13.6c.7-2.4 2.4-3.6 4.5-3.6s3.8 1.2 4.5 3.6"/></I>,
@@ -25,7 +23,6 @@ const icons = {
   phone: <I><path d="M3.5 2h3l1.5 4-2 1.5a9 9 0 0 0 3.5 3.5L11 9.5l4 1.5v3a1 1 0 0 1-1.1 1A12.5 12.5 0 0 1 2.5 3.1 1 1 0 0 1 3.5 2z"/></I>,
 };
 
-// Два режима продукта: «Продажи» — воронка лидов; «Проекты» — задачи команды
 const NAV_GROUPS = [
   {
     label: 'Продажи',
@@ -36,14 +33,11 @@ const NAV_GROUPS = [
     ],
   },
   {
-    label: 'Проекты',
+    label: '',
     items: [
-      { to: '/', label: 'Канбан', end: true, icon: icons.kanban },
       { to: '/gantt', label: 'Гант', icon: icons.gantt },
       { to: '/sprints', label: 'Спринты', icon: icons.sprint },
-      { to: '/projects', label: 'Проекты', icon: icons.project },
       { to: '/reports', label: 'Отчёты', icon: icons.report },
-      { to: '/contacts', label: 'Команда', icon: icons.team },
     ],
   },
 ];
@@ -93,9 +87,13 @@ export function Layout() {
     });
   };
 
-  const groups = user.role === 'admin'
-    ? [...NAV_GROUPS, { label: '', items: [{ to: '/users', label: 'Пользователи', icon: icons.users }] }]
-    : NAV_GROUPS;
+  const groups = [...NAV_GROUPS, {
+    label: '',
+    items: [
+      { to: '/contacts', label: 'Команда', icon: icons.team },
+      ...(user.role === 'admin' ? [{ to: '/users', label: 'Пользователи', icon: icons.users }] : []),
+    ],
+  }];
   const items = groups.flatMap((g) => g.items);
 
   return (
@@ -121,11 +119,10 @@ export function Layout() {
         )}
         <nav className={cn('mt-1 flex flex-1 flex-col gap-0.5 overflow-y-auto', collapsed ? 'px-2' : 'px-2.5')}>
           {groups.map((g, gi) => (
-            <div key={gi} className={gi > 0 ? 'mt-3' : ''}>
+            <div key={gi} className={gi > 0 ? 'mt-2 border-t border-border pt-2' : ''}>
               {!collapsed && g.label && (
                 <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-faint">{g.label}</p>
               )}
-              {gi > 0 && collapsed && <div className="mx-2 mb-1 border-t border-border" />}
               {g.items.map((n) => (
                 <NavLink
                   key={n.to} to={n.to} end={n.end}
@@ -161,7 +158,7 @@ export function Layout() {
               </button>
             }
           >
-            <div className="px-2.5 py-1.5 text-xs text-faint">{user.email}</div>
+            <div className="px-2.5 py-1.5 text-xs text-faint">{user.login}</div>
             <DropdownItem danger onClick={() => { logout(); nav('/login'); }}>Выйти</DropdownItem>
           </Dropdown>
         </div>

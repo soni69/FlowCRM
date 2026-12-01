@@ -2,7 +2,8 @@ import { httpError } from '../../core/errors.js';
 import { notify } from '../notifications/index.js';
 import {
   getLead, attachView, listLeads, createLeadRow, updateLeadRow, deleteLeadRow,
-  stageByKey, firstStageKey, findLeadByPhone, recordLeadEvent, createCallRow, q, tx,
+  stageByKey, firstStageKey, findLeadByPhone, recordLeadEvent, createCallRow,
+  createOrphanCall, getOrphanCall, deleteOrphanCall, setCallRecording, attachOrphansToLead, normPhone, q, tx,
 } from './repo.js';
 
 const userExists = (id) => !!q.get('SELECT 1 FROM users WHERE id = ?', id);
@@ -21,6 +22,10 @@ export const canEditLead = (user, lead) =>
   user.role !== 'manager' || lead.assignee_id === user.id || lead.creator_id === user.id;
 
 export function createLead(user, data) {
+  // Частый кейс: номер вбили в имя, телефон пуст — считаем имя телефоном
+  if (!normPhone(data.phone) && normPhone(data.name).length >= 5) {
+    data = { ...data, phone: data.name };
+  }
   if (data.assignee_id != null) {
     if (!userExists(data.assignee_id)) throw httpError(400, 'Ответственный не найден');
     // manager может назначить ответственным только себя
@@ -35,6 +40,7 @@ export function createLead(user, data) {
       notify(data.assignee_id, { type: 'lead_assigned', title: 'Вам назначен лид', body: `«${data.name}»` });
     }
     recordLeadEvent(id, user.id, 'created', { name: data.name });
+    attachOrphansToLead(getLead(id), user);
     return id;
   })();
   return attachView([getLead(id)])[0];
@@ -66,6 +72,7 @@ export function updateLead(user, id, data) {
       if (Object.keys(rest).length) {
         recordLeadEvent(id, user.id, 'field', { fields: Object.keys(rest) });
       }
+      if ('phone' in diff) attachOrphansToLead(getLead(id), user);
     }
   })();
   if (diff.assignee_id && diff.assignee_id !== user.id) {
@@ -95,6 +102,12 @@ export function deleteLead(user, id) {
 // Входящий/исходящий звонок от приложения: ищем лид по номеру, пишем в журнал.
 // create_if_missing — пользователь приложения явно просит завести лида по незнакомому номеру.
 export function ingestCall(user, { phone, direction, duration_sec, started_at, create_if_missing }) {
+  // Повторная отправка того же звонка (ретраи приложения) — возвращаем уже созданную запись
+  const dupOrphan = q.get('SELECT id FROM orphan_calls WHERE user_id = ? AND phone = ? AND started_at = ?', user.id, phone, started_at);
+  if (dupOrphan) return { matched: false, lead: null, call: null, orphan_call_id: dupOrphan.id };
+  const dupCall = q.get('SELECT id, lead_id FROM lead_calls WHERE user_id = ? AND phone = ? AND started_at = ?', user.id, phone, started_at);
+  if (dupCall) return { matched: true, lead: attachView([getLead(dupCall.lead_id)])[0], call_id: dupCall.id };
+
   let lead = findLeadByPhone(phone);
   if (!lead && create_if_missing) {
     const id = tx(() => {
@@ -106,11 +119,12 @@ export function ingestCall(user, { phone, direction, duration_sec, started_at, c
       return id;
     })();
     lead = getLead(id);
+    tx(() => attachOrphansToLead(lead, user))();
   }
-  if (!lead) return { matched: false, lead: null, call: null };
-  if (user.role === 'manager' && lead.assignee_id !== user.id && lead.creator_id !== user.id) {
-    // чужой лид — не пишем звонок, но и не раскрываем его существование
-    return { matched: false, lead: null, call: null };
+  // Нет лида (или чужой для менеджера) — звонок уходит в журнал неопознанных
+  if (!lead || (user.role === 'manager' && lead.assignee_id !== user.id && lead.creator_id !== user.id)) {
+    const orphanId = createOrphanCall({ user_id: user.id, phone, direction, duration_sec, started_at });
+    return { matched: false, lead: null, call: null, orphan_call_id: orphanId };
   }
   const callId = tx(() => {
     const callId = createCallRow({ lead_id: lead.id, user_id: user.id, phone, direction, duration_sec, started_at });
@@ -119,6 +133,37 @@ export function ingestCall(user, { phone, direction, duration_sec, started_at, c
     return callId;
   })();
   return { matched: true, lead: attachView([lead])[0], call_id: callId };
+}
+
+// Превратить неопознанный звонок в лида: создаём лид по номеру и переносим звонок с записью
+export function promoteOrphanCall(user, orphanId) {
+  const oc = getOrphanCall(orphanId);
+  if (!oc) throw httpError(404, 'Звонок не найден');
+  if (user.role === 'manager' && oc.user_id !== user.id) {
+    throw httpError(403, 'Можно обрабатывать только свои звонки');
+  }
+  const existing = findLeadByPhone(oc.phone);
+  const leadId = tx(() => {
+    const id = existing?.id ?? createLeadRow(
+      { name: oc.phone, phone: oc.phone, status: firstStageKey(), assignee_id: oc.user_id ?? user.id },
+      oc.user_id ?? user.id,
+    );
+    const callId = createCallRow({
+      lead_id: id, user_id: oc.user_id, phone: oc.phone,
+      direction: oc.direction, duration_sec: oc.duration_sec, started_at: oc.started_at,
+    });
+    if (oc.recording_name) {
+      setCallRecording(callId, oc.recording_name, oc.recording_orig);
+      q.run('UPDATE lead_calls SET transcription = ?, transcription_status = ? WHERE id = ?',
+        oc.transcription, oc.transcription_status, callId);
+    }
+    deleteOrphanCall(oc.id);
+    if (!existing) recordLeadEvent(id, user.id, 'created', { via: 'orphan_call' });
+    recordLeadEvent(id, user.id, 'call', { direction: oc.direction, duration_sec: oc.duration_sec });
+    attachOrphansToLead(getLead(id), user); // остальные сироты с этого номера — тоже в лида
+    return id;
+  })();
+  return attachView([getLead(leadId)])[0];
 }
 
 export { listLeads, attachView, getLead };

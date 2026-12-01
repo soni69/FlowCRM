@@ -11,12 +11,12 @@ export const timetrackingRouter = Router();
 timetrackingRouter.get('/api/tasks/:id/time', asyncH(async (req, res) => {
   const task = mustSeeTask(req.user, Number(req.params.id));
   const entries = q.all(
-    `SELECT te.*, u.name, u.email, u.role, u.created_at AS u_created
+    `SELECT te.*, u.name, u.login, u.role, u.created_at AS u_created
      FROM time_entries te JOIN users u ON u.id = te.user_id
      WHERE te.task_id = ? ORDER BY te.work_date DESC, te.id DESC`, task.id,
   ).map((e) => ({
     ...e,
-    user: { id: e.user_id, name: e.name, email: e.email, role: e.role, created_at: e.u_created },
+    user: { id: e.user_id, name: e.name, login: e.login, role: e.role, created_at: e.u_created },
   }));
   res.json({ entries, total: entries.reduce((s, e) => s + e.minutes, 0) });
 }));

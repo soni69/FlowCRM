@@ -18,11 +18,9 @@ export const config = {
   cookieSecure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : process.env.NODE_ENV === 'production',
   // Уведомления наружу (необязательно — без env каналы просто выключены)
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
-  smtpHost: process.env.SMTP_HOST || '',
-  smtpPort: Number(process.env.SMTP_PORT || 587),
-  smtpUser: process.env.SMTP_USER || '',
-  smtpPass: process.env.SMTP_PASS || '',
-  smtpFrom: process.env.SMTP_FROM || '',
+  // Транскрибация звонков через Groq Whisper (без ключа — выключена)
+  groqApiKey: process.env.GROQ_API_KEY || '',
+  groqModel: process.env.GROQ_MODEL || 'whisper-large-v3-turbo',
 };
 
 fs.mkdirSync(config.dataDir, { recursive: true });

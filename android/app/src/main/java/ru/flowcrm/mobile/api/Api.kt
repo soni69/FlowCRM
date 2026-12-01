@@ -49,12 +49,12 @@ class Api(private val session: Session) {
     }
 
     /** Логин. base — «http://host:8080» или «https://crm.example.com». */
-    fun login(base: String, email: String, password: String): JSONObject {
+    fun login(base: String, login: String, password: String): JSONObject {
         session.baseUrl = base
         val req = Request.Builder()
             .url(url("/api/auth/login"))
             .post(JSONObject()
-                .put("email", email).put("password", password)
+                .put("login", login).put("password", password)
                 .toString().toRequestBody("application/json".toMediaType()))
             .build()
         client.newCall(req).execute().use { res ->
@@ -79,9 +79,12 @@ class Api(private val session: Session) {
     fun me(): JSONObject =
         Request.Builder().url(url("/api/auth/me")).withAuth().build().execute().getJSONObject("user")
 
-    /** Лиды текущего пользователя (для синхронизации контактов и кэша номеров). */
-    fun leads(): JSONArray =
-        Request.Builder().url(url("/api/leads")).withAuth().build().execute().getJSONArray("leads")
+    /** Лиды текущего пользователя (для синхронизации контактов и кэша номеров).
+     *  Только те, где он ответственный — даже у админа/тимлида в телефон идут свои. */
+    fun leads(): JSONArray {
+        val suffix = if (session.userId > 0) "?assignee_id=" + session.userId else ""
+        return Request.Builder().url(url("/api/leads$suffix")).withAuth().build().execute().getJSONArray("leads")
+    }
 
     /** Поиск лида по номеру — для карточки «звонит лид». */
     fun leadByPhone(phone: String): JSONObject? {
@@ -111,12 +114,21 @@ class Api(private val session: Session) {
 
     /** Загрузить запись разговора к уже созданному на сервере звонку. */
     fun uploadRecording(callId: Long, file: File, mime: String) {
+        uploadRecordingTo("/api/calls/$callId/recording", file, mime)
+    }
+
+    /** Запись для «неопознанного» звонка (без лида). */
+    fun uploadOrphanRecording(orphanId: Long, file: File, mime: String) {
+        uploadRecordingTo("/api/calls/orphan/$orphanId/recording", file, mime)
+    }
+
+    private fun uploadRecordingTo(path: String, file: File, mime: String) {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart(
                 "file", file.name,
                 file.asRequestBody(mime.toMediaType()),
             ).build()
-        Request.Builder().url(url("/api/calls/$callId/recording")).withAuth()
+        Request.Builder().url(url(path)).withAuth()
             .post(body).build().execute()
     }
 }

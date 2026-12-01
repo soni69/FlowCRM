@@ -19,8 +19,13 @@ import java.util.TimeZone
  */
 class CallLogSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
-    private val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-        .apply { timeZone = TimeZone.getTimeZone("UTC") }
+    private companion object {
+        const val TAG = "CallLogSync"
+    }
+
+    private val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val app = applicationContext as FlowCrmApp
@@ -29,14 +34,16 @@ class CallLogSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
             sync(app)
             Result.success()
         } catch (e: Exception) {
+            android.util.Log.w(TAG, "sync failed: ${e.message}")
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }
 
-    private fun sync(app: FlowCrmApp) {
+    private suspend fun sync(app: FlowCrmApp) {
         val api = Api(app.session)
         val since = app.session.lastCallLogSync
-        var maxSeen = since
+        var lastOk = since
+        var failed = false
 
         val cur = app.contentResolver.query(
             CallLog.Calls.CONTENT_URI,
@@ -57,7 +64,6 @@ class CallLogSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 val type = c.getInt(1)
                 val date = c.getLong(2)
                 val durSec = c.getInt(3)
-                if (date > maxSeen) maxSeen = date
 
                 val direction = when (type) {
                     CallLog.Calls.OUTGOING_TYPE -> "out"
@@ -75,18 +81,32 @@ class CallLogSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                         startedAtIso = iso.format(Date(date)),
                         createIfMissing = app.session.autoCreateLead,
                     )
+                    lastOk = date // курсор двигаем только за успешно отправленный звонок
                     val callId = res.optLong("call_id", 0)
-                    if (callId > 0 && durSec > 0) {
-                        RecordingScanner.find(app, date, durSec)?.let { rec ->
-                            runCatching { api.uploadRecording(callId, rec.file, rec.mime) }
-                            rec.file.delete()
+                    val orphanId = res.optLong("orphan_call_id", 0)
+                    if ((callId > 0 || orphanId > 0) && durSec > 0) {
+                        // Рекордер может дописывать файл ещё несколько секунд после конца звонка
+                        for (attempt in 1..3) {
+                            val rec = RecordingScanner.find(app, date, durSec)
+                            if (rec != null) {
+                                runCatching {
+                                    if (callId > 0) api.uploadRecording(callId, rec.file, rec.mime)
+                                    else api.uploadOrphanRecording(orphanId, rec.file, rec.mime)
+                                }
+                                rec.file.delete()
+                                break
+                            }
+                            if (attempt < 3) kotlinx.coroutines.delay(8_000)
                         }
                     }
-                } catch (_: Exception) {
-                    // Один плохой звонок не ломает синхронизацию остальных
+                } catch (e: Exception) {
+                    android.util.Log.w(TAG, "call $number failed: ${e.message}")
+                    failed = true
+                    break
                 }
             }
         }
-        app.session.lastCallLogSync = maxSeen
+        app.session.lastCallLogSync = lastOk
+        if (failed) throw RuntimeException("not all calls synced, retrying")
     }
 }

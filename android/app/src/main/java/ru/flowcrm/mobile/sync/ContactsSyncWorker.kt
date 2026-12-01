@@ -25,6 +25,9 @@ class ContactsSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
         if (!app.session.isLoggedIn) return@withContext Result.success()
         try {
             val api = Api(app.session)
+            if (app.session.userId <= 0) {
+                app.session.userId = api.me().optLong("id")
+            }
             val leads = api.leads()
             LeadsCache(applicationContext).replace(leads)
             syncContacts(app, leads)

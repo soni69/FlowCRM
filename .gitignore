@@ -9,3 +9,7 @@ uploads/*
 *.tar.gz
 .env.production
 *.tsbuildinfo
+
+server/crm.db
+server/*.db
+server/*.db-*

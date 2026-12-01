@@ -3,6 +3,8 @@ import Papa from 'papaparse';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import {
   createLeadSchema, updateLeadSchema, createLeadStageSchema, updateLeadStageSchema,
   reorderLeadStagesSchema, ingestCallSchema, createCommentSchema, pinSchema,
@@ -10,17 +12,33 @@ import {
 import { asyncH, parseBody, httpError } from '../../core/errors.js';
 import { upload } from '../../core/uploads.js';
 import { config } from '../../core/config.js';
-import { mustSeeLead, createLead, updateLead, setLeadStatus, deleteLead, listLeads, ingestCall, canEditLead } from './service.js';
+import { mustSeeLead, createLead, updateLead, setLeadStatus, deleteLead, listLeads, ingestCall, canEditLead, promoteOrphanCall } from './service.js';
 import {
   listStages, createStage, updateStage, deleteStage, reorderStages,
   listComments, getComment, listCalls, listAllCalls, getCall, setCallRecording,
   recordLeadEvent, listLeadEvents, getLead, findLeadByPhone, attachView, stageByKey, q,
-  listPins, togglePin,
+  listPins, togglePin, listOrphanCalls, getOrphanCall, setOrphanRecording, deleteOrphanCall,
+  markTranscriptionPending,
 } from './repo.js';
 import { requirePermission } from '../roles/index.js';
 
 export const leadsRouter = Router();
 const manage = requirePermission('board.manage'); // этапы воронки = тот же уровень прав, что колонки доски
+
+const execFileP = promisify(execFile);
+// Браузеры не играют AMR/3GP — конвертируем записи звонков в m4a при загрузке
+const toPlayable = async (file) => {
+  const ext = path.extname(file.filename).toLowerCase();
+  if (!['.amr', '.awb', '.3gp', '.3gpp'].includes(ext)) return file.filename;
+  const out = file.filename + '.m4a';
+  try {
+    await execFileP('ffmpeg', ['-y', '-i', file.path, '-c:a', 'aac', '-b:a', '48k', path.join(config.uploadsDir, out)], { timeout: 30000 });
+    fs.unlink(file.path, () => {});
+    return out;
+  } catch {
+    return file.filename; // ffmpeg недоступен — отдаём исходник
+  }
+};
 
 // ---- Этапы воронки ----
 leadsRouter.get('/api/lead-stages', (_req, res) => res.json({ stages: listStages() }));
@@ -61,23 +79,23 @@ leadsRouter.get('/api/leads/export.csv', asyncH(async (req, res) => {
   const rows = listLeads(req.user).map((l) => ({
     id: l.id, name: l.name, company: l.company, phone: l.phone, email: l.email,
     source: l.source, amount: l.amount, comment: l.comment, status: l.status,
-    assignee_email: l.assignee?.email ?? '', created_at: l.created_at,
+    assignee_login: l.assignee?.login ?? '', created_at: l.created_at,
   }));
   const csv = Papa.unparse(rows, {
-    columns: ['id', 'name', 'company', 'phone', 'email', 'source', 'amount', 'comment', 'status', 'assignee_email', 'created_at'],
+    columns: ['id', 'name', 'company', 'phone', 'email', 'source', 'amount', 'comment', 'status', 'assignee_login', 'created_at'],
   });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="leads.csv"');
   res.send('﻿' + csv);
 }));
 
-// Импорт CSV: колонки name*, company, phone, email, source, amount, comment, status, assignee_email
+// Импорт CSV: колонки name*, company, phone, email, source, amount, comment, status, assignee_login
 leadsRouter.post('/api/leads/import', upload.single('file'), asyncH(async (req, res) => {
   if (!req.file) throw httpError(400, 'Загрузите CSV-файл');
   try {
     const text = await fsp.readFile(req.file.path, 'utf8');
     const parsed = Papa.parse(text.replace(/^﻿/, ''), { header: true, skipEmptyLines: true });
-    const userByEmail = new Map(q.all('SELECT id, email FROM users').map((u) => [u.email, u.id]));
+    const userByLogin = new Map(q.all('SELECT id, login FROM users').map((u) => [u.login, u.id]));
     let created = 0;
     const errors = [];
     parsed.data.forEach((row, i) => {
@@ -85,7 +103,7 @@ leadsRouter.post('/api/leads/import', upload.single('file'), asyncH(async (req, 
         const name = String(row.name ?? row.title ?? '').trim();
         if (!name) throw new Error('нет name');
         const status = stageByKey(row.status) ? row.status : undefined;
-        const assignee = row.assignee_email ? userByEmail.get(String(row.assignee_email).trim()) ?? null : null;
+        const assignee = row.assignee_login ? userByLogin.get(String(row.assignee_login).trim()) ?? null : null;
         createLead(req.user, {
           name: name.slice(0, 200),
           company: String(row.company ?? '').slice(0, 200),
@@ -198,7 +216,7 @@ leadsRouter.post('/api/calls/:id/recording', upload.single('file'), asyncH(async
   }
   if (!req.file) throw httpError(400, 'Нет файла');
   const orig = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
-  setCallRecording(call.id, req.file.filename, orig);
+  setCallRecording(call.id, await toPlayable(req.file), orig);
   recordLeadEvent(lead.id, req.user.id, 'recording', { call_id: call.id });
   res.status(201).json({ call: getCall(call.id) });
 }));
@@ -207,7 +225,63 @@ leadsRouter.get('/api/calls/:id/recording', asyncH(async (req, res) => {
   const call = getCall(Number(req.params.id));
   if (!call || !call.recording_name) throw httpError(404, 'Запись не найдена');
   mustSeeLead(req.user, call.lead_id);
-  res.download(path.join(config.uploadsDir, call.recording_name), call.recording_orig || 'recording');
+  res.sendFile(path.join(config.uploadsDir, call.recording_name));
+}));
+
+// Расшифровка записи — по кнопке (лимит Groq расходуем только по запросу)
+leadsRouter.post('/api/calls/:id/transcribe', asyncH(async (req, res) => {
+  const call = getCall(Number(req.params.id));
+  if (!call || !call.recording_name) throw httpError(404, 'Запись не найдена');
+  mustSeeLead(req.user, call.lead_id);
+  markTranscriptionPending('lead_calls', call.id);
+  res.json({ call: getCall(call.id) });
+}));
+
+// ---- Неопознанные звонки (без лида) ----
+leadsRouter.get('/api/calls/orphan', asyncH(async (req, res) => {
+  res.json({ calls: listOrphanCalls(req.user) });
+}));
+
+const mustSeeOrphan = (user, id) => {
+  const call = getOrphanCall(id);
+  if (!call) throw httpError(404, 'Звонок не найден');
+  if (user.role === 'manager' && call.user_id !== user.id) {
+    throw httpError(404, 'Звонок не найден');
+  }
+  return call;
+};
+
+leadsRouter.post('/api/calls/orphan/:id/recording', upload.single('file'), asyncH(async (req, res) => {
+  const call = mustSeeOrphan(req.user, Number(req.params.id));
+  if (!req.file) throw httpError(400, 'Нет файла');
+  const orig = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
+  setOrphanRecording(call.id, await toPlayable(req.file), orig);
+  res.status(201).json({ call: getOrphanCall(call.id) });
+}));
+
+leadsRouter.get('/api/calls/orphan/:id/recording', asyncH(async (req, res) => {
+  const call = mustSeeOrphan(req.user, Number(req.params.id));
+  if (!call.recording_name) throw httpError(404, 'Запись не найдена');
+  res.sendFile(path.join(config.uploadsDir, call.recording_name));
+}));
+
+leadsRouter.post('/api/calls/orphan/:id/transcribe', asyncH(async (req, res) => {
+  const call = mustSeeOrphan(req.user, Number(req.params.id));
+  if (!call.recording_name) throw httpError(404, 'Запись не найдена');
+  markTranscriptionPending('orphan_calls', call.id);
+  res.json({ call: getOrphanCall(call.id) });
+}));
+
+// Превратить звонок в лида по номеру
+leadsRouter.post('/api/calls/orphan/:id/promote', asyncH(async (req, res) => {
+  res.json({ lead: promoteOrphanCall(req.user, Number(req.params.id)) });
+}));
+
+leadsRouter.delete('/api/calls/orphan/:id', asyncH(async (req, res) => {
+  const call = mustSeeOrphan(req.user, Number(req.params.id));
+  if (call.recording_name) fs.unlink(path.join(config.uploadsDir, call.recording_name), () => {});
+  deleteOrphanCall(call.id);
+  res.status(204).end();
 }));
 
 leadsRouter.delete('/api/calls/:id', asyncH(async (req, res) => {

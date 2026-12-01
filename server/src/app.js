@@ -21,7 +21,6 @@ import { transferRouter } from './modules/transfer/index.js';
 import { searchRouter } from './modules/search/index.js';
 import { usersRouter } from './modules/users/index.js';
 import { columnsRouter } from './modules/columns/index.js';
-import { projectsRouter } from './modules/projects/index.js';
 import { notificationsRouter } from './modules/notifications/index.js';
 import { leadsRouter } from './modules/leads/index.js';
 
@@ -57,7 +56,7 @@ app.use([
   // не должны попадать под /api/tasks/:id
   transferRouter, tasksRouter, checklistsRouter, commentsRouter, filesRouter, historyRouter,
   tagsRouter, sprintsRouter, timetrackingRouter, templatesRouter,
-  reportsRouter, searchRouter, usersRouter, columnsRouter, projectsRouter, notificationsRouter,
+  reportsRouter, searchRouter, usersRouter, columnsRouter, notificationsRouter,
   leadsRouter,
 ]);
 

@@ -12,7 +12,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 export const userSchema = z.object({
   id: z.number(),
   name: z.string(),
-  email: z.string(),
+  login: z.string(),
   role: z.enum(ROLES),
   phone: z.string().nullable().optional(),
   telegram: z.string().nullable().optional(),

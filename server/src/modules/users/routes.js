@@ -5,7 +5,7 @@ import { createUserSchema } from '@crm/contracts/auth';
 import { updateProfileSchema } from '@crm/contracts/user';
 import { asyncH, parseBody, httpError } from '../../core/errors.js';
 import { requirePermission } from '../roles/index.js';
-import { createUser, findUserByEmail } from '../auth/index.js';
+import { createUser, findUserByLogin } from '../auth/index.js';
 import { listUsers, getUser, setUserRole, deleteUser, updateUser } from './repo.js';
 
 export const usersRouter = Router();
@@ -18,8 +18,8 @@ usersRouter.get('/api/users', asyncH(async (_req, res) => {
 // Создание учёток — только админ (публичной регистрации нет)
 usersRouter.post('/api/users', requirePermission('user.manage'), asyncH(async (req, res) => {
   const data = parseBody(createUserSchema, req.body);
-  if (findUserByEmail(data.email)) {
-    throw httpError(409, 'Пользователь с таким email уже существует');
+  if (findUserByLogin(data.login)) {
+    throw httpError(409, 'Пользователь с таким логином уже существует');
   }
   res.status(201).json({ user: createUser(data) });
 }));

@@ -7,6 +7,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import ru.flowcrm.mobile.api.Session
+import ru.flowcrm.mobile.calls.CallLogSyncWorker
 import ru.flowcrm.mobile.sync.ContactsSyncWorker
 import java.util.concurrent.TimeUnit
 
@@ -33,6 +34,14 @@ class FlowCrmApp : Application() {
             "contacts-sync",
             ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<ContactsSyncWorker>(1, TimeUnit.HOURS).build(),
+        )
+
+        // Страховка для журнала звонков: если разовый прогон после звонка упал
+        // (нет сети, сервер перезагружался) — дошлём при следующем периодическом прогоне
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "calllog-sync",
+            ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<CallLogSyncWorker>(15, TimeUnit.MINUTES).build(),
         )
     }
 

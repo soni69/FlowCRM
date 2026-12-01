@@ -123,20 +123,6 @@ export function LeadPage() {
       />
 
       <div className="flex flex-col gap-4 lg:flex-row">
-        {/* Основной контент */}
-        <div className="min-w-0 flex-1 rounded-xl border border-border bg-raised p-5">
-          <Input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLElement).blur()} disabled={!editable} className="mb-1 border-transparent text-base font-semibold hover:border-border focus:border-accent" />
-          {lead.company && <p className="mb-2 text-sm text-muted">{lead.company}</p>}
-
-          <Textarea value={comment} onChange={(e) => setComment(e.target.value)} onBlur={saveComment} disabled={!editable} placeholder="Заметки по лиду: что продаём, нюансы, договорённости…" className="mb-4" />
-
-          <Tabs tabs={TABS} value={tab} onChange={setTab} />
-          <div className="pt-4">
-            {tab === 'feed' && <LeadFeed leadId={lead.id} phone={lead.phone} pins={pins} />}
-            {tab === 'history' && <LeadHistory events={events} />}
-          </div>
-        </div>
-
         {/* Свойства */}
         <aside className="flex w-full shrink-0 flex-col gap-3 self-start rounded-xl border border-border bg-raised p-5 lg:w-72 xl:w-80">
           <Field label="Ответственный"><AssigneeSelect value={lead.assignee_id} onChange={(v) => editable && patch({ assignee_id: v })} /></Field>
@@ -164,6 +150,20 @@ export function LeadPage() {
             {lead.creator && <p>Кем: {lead.creator.name}</p>}
           </div>
         </aside>
+
+        {/* Основной контент */}
+        <div className="min-w-0 flex-1 rounded-xl border border-border bg-raised p-5">
+          <Input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLElement).blur()} disabled={!editable} className="mb-1 border-transparent text-base font-semibold hover:border-border focus:border-accent" />
+          {lead.company && <p className="mb-2 text-sm text-muted">{lead.company}</p>}
+
+          <Textarea value={comment} onChange={(e) => setComment(e.target.value)} onBlur={saveComment} disabled={!editable} placeholder="Заметки по лиду: что продаём, нюансы, договорённости…" className="mb-4" />
+
+          <Tabs tabs={TABS} value={tab} onChange={setTab} />
+          <div className="pt-4">
+            {tab === 'feed' && <LeadFeed leadId={lead.id} phone={lead.phone} pins={pins} />}
+            {tab === 'history' && <LeadHistory events={events} />}
+          </div>
+        </div>
       </div>
 
       <ConfirmDialog open={confirmDel} onClose={() => setConfirmDel(false)} title="Удалить лида?" body="Лид, его комментарии и журнал звонков будут удалены безвозвратно."

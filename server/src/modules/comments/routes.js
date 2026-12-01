@@ -13,12 +13,12 @@ const getComment = (id) => q.get('SELECT * FROM task_comments WHERE id = ?', id)
 commentsRouter.get('/api/tasks/:id/comments', asyncH(async (req, res) => {
   const task = mustSeeTask(req.user, Number(req.params.id));
   const comments = q.all(
-    `SELECT c.*, u.name, u.email, u.role, u.created_at AS u_created
+    `SELECT c.*, u.name, u.login, u.role, u.created_at AS u_created
      FROM task_comments c JOIN users u ON u.id = c.author_id
      WHERE c.task_id = ? ORDER BY c.id ASC`, task.id,
   ).map((c) => ({
     id: c.id, task_id: c.task_id, author_id: c.author_id, body: c.body, created_at: c.created_at,
-    author: { id: c.author_id, name: c.name, email: c.email, role: c.role, created_at: c.u_created },
+    author: { id: c.author_id, name: c.name, login: c.login, role: c.role, created_at: c.u_created },
   }));
   res.json({ comments });
 }));

@@ -109,15 +109,54 @@ export function useLeadCommentMutations(leadId: number) {
   };
 }
 
+// Пока есть расшифровка в очереди — подтягиваем результат каждые 10 сек
+const pendingPoll = (q: { state: { data?: { transcription_status?: string | null }[] } }) =>
+  q.state.data?.some((c) => c.transcription_status === 'pending') ? 10_000 : false;
+
 export function useLeadCalls(leadId: number) {
   return useQuery({
     queryKey: ['lead-calls', leadId],
     queryFn: () => callsApi.listForLead(leadId).then((r) => r.calls),
+    refetchInterval: pendingPoll,
   });
 }
 
 export function useCalls() {
-  return useQuery({ queryKey: ['calls'], queryFn: () => callsApi.list().then((r) => r.calls) });
+  return useQuery({
+    queryKey: ['calls'],
+    queryFn: () => callsApi.list().then((r) => r.calls),
+    refetchInterval: pendingPoll,
+  });
+}
+
+export function useOrphanCalls() {
+  return useQuery({
+    queryKey: ['orphan-calls'],
+    queryFn: () => callsApi.orphanList().then((r) => r.calls),
+    refetchInterval: pendingPoll,
+  });
+}
+
+export function useOrphanMutations() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const inv = () => {
+    qc.invalidateQueries({ queryKey: ['orphan-calls'] });
+    qc.invalidateQueries({ queryKey: LEADS });
+    qc.invalidateQueries({ queryKey: ['calls'] });
+  };
+  const onErr = (e: unknown) => toast(e instanceof ApiError ? e.message : 'Ошибка', 'err');
+  return {
+    promote: useMutation({
+      mutationFn: (id: number) => callsApi.orphanPromote(id),
+      onSuccess: () => { toast('Лид создан'); inv(); }, onError: onErr,
+    }),
+    remove: useMutation({ mutationFn: (id: number) => callsApi.orphanRemove(id), onSuccess: inv, onError: onErr }),
+    transcribe: useMutation({
+      mutationFn: (id: number) => callsApi.orphanTranscribe(id),
+      onSuccess: () => { toast('Расшифровка запрошена'); inv(); }, onError: onErr,
+    }),
+  };
 }
 
 export function useCallMutations() {
@@ -132,5 +171,9 @@ export function useCallMutations() {
       onSuccess: () => { toast('Запись загружена'); inv(); }, onError: onErr,
     }),
     remove: useMutation({ mutationFn: (id: number) => callsApi.remove(id), onSuccess: inv, onError: onErr }),
+    transcribe: useMutation({
+      mutationFn: (id: number) => callsApi.transcribe(id),
+      onSuccess: () => { toast('Расшифровка запрошена'); inv(); }, onError: onErr,
+    }),
   };
 }

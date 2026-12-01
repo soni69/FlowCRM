@@ -16,7 +16,7 @@ export function UsersPage() {
   const toast = useToast();
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'manager' as Role });
+  const [form, setForm] = useState({ name: '', login: '', password: '', role: 'manager' as Role });
   const [error, setError] = useState('');
 
   if (user && user.role !== 'admin') return <Navigate to="/" replace />;
@@ -26,7 +26,7 @@ export function UsersPage() {
     e.preventDefault();
     setError('');
     mut.create.mutate(form, {
-      onSuccess: () => { setCreating(false); setForm({ name: '', email: '', password: '', role: 'manager' }); },
+      onSuccess: () => { setCreating(false); setForm({ name: '', login: '', password: '', role: 'manager' }); },
       onError: (err) => setError(err instanceof ApiError ? err.message : 'Ошибка создания'),
     });
   };
@@ -43,7 +43,7 @@ export function UsersPage() {
             <Avatar name={u.name} id={u.id} size={30} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{u.name} {u.id === user?.id && <span className="text-faint">(вы)</span>}</p>
-              <p className="truncate text-xs text-muted">{u.email} · с {formatDate(u.created_at)} · открытых задач: {u.open_tasks}</p>
+              <p className="truncate text-xs text-muted">{u.login} · с {formatDate(u.created_at)} · открытых задач: {u.open_tasks}</p>
             </div>
             <Badge tone={ROLE_TONE[u.role]}>{ROLE_LABELS[u.role]}</Badge>
             {u.id !== user?.id && (
@@ -74,7 +74,7 @@ export function UsersPage() {
         <ModalHeader title="Новый пользователь" onClose={() => setCreating(false)} />
         <form onSubmit={submitCreate} className="flex flex-col gap-3.5 p-5">
           <Field label="Имя"><Input required autoFocus minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Иван Петров" /></Field>
-          <Field label="Email"><Input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="user@company.ru" /></Field>
+          <Field label="Логин"><Input required minLength={3} value={form.login} onChange={(e) => setForm({ ...form, login: e.target.value })} placeholder="ivan" /></Field>
           <Field label="Пароль"><Input type="password" required minLength={6} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Минимум 6 символов" /></Field>
           <Field label="Роль">
             <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>

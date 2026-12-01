@@ -7,7 +7,8 @@ const MANAGER: Permission[] = [
   'task.comment', 'task.files', 'task.time',
 ];
 const LEAD: Permission[] = [
-  ...MANAGER, 'project.manage', 'board.manage', 'report.team', 'transfer.all',
+  ...MANAGER, 'task.view.all', 'task.status.any', 'task.assign.any',
+  'board.manage', 'report.team', 'transfer.all',
 ];
 const ADMIN: Permission[] = [
   ...LEAD, 'user.manage', 'task.view.all', 'task.status.any',

@@ -55,7 +55,11 @@ object RecordingScanner {
                 cands += Cand(c.getLong(0), c.getString(3) ?: "rec", c.getString(4) ?: "audio/*", c.getLong(2), path)
             }
         }
-        if (cands.isEmpty()) return null
+        if (cands.isEmpty()) {
+            // Файл мог не попасть в MediaStore (например, Cube ACR кладёт .nomedia) —
+            // идём по каталогам рекордеров напрямую (нужен MANAGE_EXTERNAL_STORAGE)
+            return findOnDisk(context, callStartMs, durationSec)
+        }
 
         // Ближайший по длительности к разговору
         val best = cands.minByOrNull { kotlin.math.abs(it.durationMs / 1000 - durationSec) } ?: return null
@@ -67,5 +71,47 @@ object RecordingScanner {
             FileOutputStream(tmp).use { out -> inp.copyTo(out) }
         } ?: return null
         return Found(tmp, best.mime.ifBlank { "audio/*" })
+    }
+
+    private val AUDIO_EXT = setOf("amr", "m4a", "mp3", "aac", "wav", "3gp", "ogg", "mp4")
+
+    /** Прямой обход /sdcard по каталогам со «звонковыми» именами — без MediaStore. */
+    private fun findOnDisk(context: Context, callStartMs: Long, durationSec: Int): Found? {
+        val root = android.os.Environment.getExternalStorageDirectory()
+        val from = callStartMs - 120_000
+        val to = callStartMs + durationSec * 1000L + 600_000
+        val hits = mutableListOf<File>()
+
+        fun walk(dir: File, depth: Int) {
+            if (depth > 4) return
+            val files = dir.listFiles() ?: return
+            val hinted = CALL_DIRS_HINTS.any { dir.absolutePath.lowercase().contains(it) }
+            for (f in files) {
+                if (f.isDirectory) walk(f, depth + 1)
+                else if (hinted && f.extension.lowercase() in AUDIO_EXT && f.lastModified() in from..to) hits += f
+            }
+        }
+        runCatching { walk(root, 0) }
+        if (hits.isEmpty()) return null
+
+        fun durMs(f: File): Long = runCatching {
+            val mmr = android.media.MediaMetadataRetriever()
+            try {
+                mmr.setDataSource(f.absolutePath)
+                mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0L
+            } finally {
+                mmr.release()
+            }
+        }.getOrDefault(0L)
+
+        val best = hits.minByOrNull { kotlin.math.abs(durMs(it) / 1000 - durationSec) } ?: return null
+        val tmp = File(context.cacheDir, "rec_disk_${best.name}")
+        runCatching { best.inputStream().use { i -> FileOutputStream(tmp).use { o -> i.copyTo(o) } } }
+            .getOrElse { return null }
+        val mime = when (best.extension.lowercase()) {
+            "amr" -> "audio/amr"; "m4a", "aac", "mp4" -> "audio/mp4"
+            "mp3" -> "audio/mpeg"; "wav" -> "audio/wav"; "3gp" -> "audio/3gpp"; else -> "audio/*"
+        }
+        return Found(tmp, mime)
     }
 }

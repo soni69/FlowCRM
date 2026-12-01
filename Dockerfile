@@ -22,6 +22,8 @@ RUN npm install --workspace=server --workspace=shared/contracts --include-worksp
 
 # ---------- Продакшн ----------
 FROM node:20-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=deps /app /app

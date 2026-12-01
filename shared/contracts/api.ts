@@ -26,13 +26,6 @@ export const API = {
   files: { download: (id: number) => `/api/files/${id}/download`, one: (id: number) => `/api/files/${id}` },
   tags: { list: '/api/tags', one: (id: number) => `/api/tags/${id}` },
   columns: { list: '/api/columns', one: (id: number) => `/api/columns/${id}`, reorder: '/api/columns/reorder' },
-  projects: {
-    list: '/api/projects',
-    one: (id: number) => `/api/projects/${id}`,
-    members: (id: number) => `/api/projects/${id}/members`,
-    stages: (id: number) => `/api/projects/${id}/stages`,
-    stage: (id: number, sid: number) => `/api/projects/${id}/stages/${sid}`,
-  },
   sprints: { list: '/api/sprints', one: (id: number) => `/api/sprints/${id}` },
   templates: {
     list: '/api/templates',
@@ -62,8 +55,18 @@ export const API = {
     recording: (id: number) => `/api/calls/${id}/recording`,
     recordingDownload: (id: number) => `/api/calls/${id}/recording`,
     one: (id: number) => `/api/calls/${id}`,
+    orphan: '/api/calls/orphan',
+    orphanOne: (id: number) => `/api/calls/orphan/${id}`,
+    orphanRecording: (id: number) => `/api/calls/orphan/${id}/recording`,
+    orphanPromote: (id: number) => `/api/calls/orphan/${id}/promote`,
+    transcribe: (id: number) => `/api/calls/${id}/transcribe`,
+    orphanTranscribe: (id: number) => `/api/calls/orphan/${id}/transcribe`,
   },
-  reports: { overview: '/api/reports/overview' },
+  reports: {
+    overview: '/api/reports/overview',
+    presets: '/api/reports/presets',
+    preset: (id: number) => `/api/reports/presets/${id}`,
+  },
   search: { tasks: '/api/search/tasks' },
   users: { list: '/api/users', create: '/api/users', role: (id: number) => `/api/users/${id}/role`, one: (id: number) => `/api/users/${id}` },
 } as const;

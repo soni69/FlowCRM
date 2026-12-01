@@ -71,10 +71,16 @@ export const leadCallSchema = z.object({
   started_at: z.string(),
   recording_name: z.string().nullable(),
   recording_orig: z.string().nullable(),
+  transcription: z.string().nullable().optional(),
+  transcription_status: z.enum(['pending', 'done', 'error']).nullable().optional(),
   created_at: z.string(),
   user: userSchema.nullable().optional(),
 });
 export type LeadCall = z.infer<typeof leadCallSchema>;
+
+// Звонок без лида («неопознанный») — отдельный журнал, из него создают лида
+export const orphanCallSchema = leadCallSchema.omit({ lead_id: true });
+export type OrphanCall = z.infer<typeof orphanCallSchema>;
 
 export const createLeadSchema = z.object({
   name: z.string().trim().min(1, 'Введите имя или название лида').max(200, 'Слишком длинно'),

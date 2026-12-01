@@ -14,7 +14,7 @@ export const filesRouter = Router();
 const getFile = (id) => q.get('SELECT * FROM task_attachments WHERE id = ?', id);
 const withUploader = (f) => ({
   ...f,
-  uploader: q.get('SELECT id, name, email, role, created_at FROM users WHERE id = ?', f.uploader_id),
+  uploader: q.get('SELECT id, name, login, role, created_at FROM users WHERE id = ?', f.uploader_id),
 });
 
 filesRouter.get('/api/tasks/:id/files', asyncH(async (req, res) => {

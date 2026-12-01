@@ -4,7 +4,11 @@
   "private": true,
   "type": "module",
   "description": "FlowCRM — задачи команды и продажи (лиды, воронка, звонки)",
-  "workspaces": ["shared/contracts", "server", "client"],
+  "workspaces": [
+    "shared/contracts",
+    "server",
+    "client"
+  ],
   "scripts": {
     "dev": "concurrently -n server,client -c blue,green \"PORT=3101 npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w client",
@@ -13,5 +17,11 @@
   "devDependencies": {
     "concurrently": "^9.1.2"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true,
+    "esbuild@0.28.2": true
+  }
 }

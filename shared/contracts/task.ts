@@ -53,7 +53,6 @@ export const taskSchema = z.object({
   creator_id: z.number(),
   parent_id: z.number().nullable(),
   sprint_id: z.number().nullable(),
-  project_id: z.number().nullable(),
   lead_id: z.number().nullable().optional(),
   time_estimate: z.number(),
   recurrence: recurrenceSchema.nullable(),
@@ -72,7 +71,6 @@ export type TaskMember = z.infer<typeof taskMemberSchema>;
 // Задача с подгруженными связями — формат списка и карточки
 export const taskViewSchema = taskSchema.extend({
   done: z.boolean().optional(), // статус из завершающей колонки
-  project: z.object({ id: z.number(), name: z.string(), color: z.string(), lead_id: z.number().nullable() }).nullable().optional(),
   lead: z.object({ id: z.number(), name: z.string() }).nullable().optional(),
   assignee: userSchema.nullable().optional(),
   creator: userSchema.optional(),
@@ -101,7 +99,6 @@ export const createTaskSchema = z.object({
   assignee_id: z.number().int().positive().nullish(),
   parent_id: z.number().int().positive().nullish(),
   sprint_id: z.number().int().positive().nullish(),
-  project_id: z.number().int().positive().nullish(),
   lead_id: z.number().int().positive().nullish(),
   time_estimate: z.number().int().min(0).default(0),
   participant_ids: z.array(z.number().int().positive()).default([]),

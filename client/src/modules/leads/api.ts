@@ -1,7 +1,7 @@
 import { api } from '../../shared/api/client';
 import {
   API, type LeadView, type LeadStage, type LeadComment, type LeadCall,
-  type CreateLeadInput, type UpdateLeadInput, type CallDirection,
+  type CreateLeadInput, type UpdateLeadInput, type CallDirection, type OrphanCall,
 } from '@crm/contracts';
 
 export const leadsApi = {
@@ -61,4 +61,10 @@ export const callsApi = {
   },
   recordingUrl: (callId: number) => API.calls.recordingDownload(callId),
   remove: (id: number) => api.delete(API.calls.one(id)),
+  orphanList: () => api.get<{ calls: OrphanCall[] }>(API.calls.orphan),
+  orphanRecordingUrl: (id: number) => API.calls.orphanRecording(id),
+  orphanPromote: (id: number) => api.post<{ lead: LeadView }>(API.calls.orphanPromote(id)),
+  orphanRemove: (id: number) => api.delete(API.calls.orphanOne(id)),
+  transcribe: (id: number) => api.post<{ call: LeadCall }>(API.calls.transcribe(id)),
+  orphanTranscribe: (id: number) => api.post<{ call: OrphanCall }>(API.calls.orphanTranscribe(id)),
 };

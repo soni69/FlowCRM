@@ -4,7 +4,6 @@ export * from './tag.js';
 export * from './task.js';
 export * from './lead.js';
 export * from './column.js';
-export * from './project.js';
 export * from './roles.js';
 export * from './sprint.js';
 export * from './checklist.js';

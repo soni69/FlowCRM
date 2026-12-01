@@ -255,6 +255,17 @@ function CallItem({ leadId, item }: { leadId: number; item: Extract<FeedItem, { 
       {c.recording_name && (
         <audio controls preload="none" src={callsApi.recordingUrl(c.id)} className="mt-2 h-8 w-full" />
       )}
+      {c.transcription
+        ? <p className="mt-1 whitespace-pre-wrap rounded-md bg-surface/60 px-2 py-1.5 text-xs text-muted">{c.transcription}</p>
+        : c.recording_name && (
+          c.transcription_status === 'pending'
+            ? <p className="mt-1 text-xs text-faint">Расшифровывается…</p>
+            : <button
+                onClick={() => mut.transcribe.mutate(c.id)}
+                disabled={mut.transcribe.isPending}
+                className="mt-1 rounded px-2 py-0.5 text-xs text-faint hover:bg-hover hover:text-text disabled:opacity-50"
+              >Расшифровать</button>
+        )}
       <input
         ref={fileRef} type="file" accept="audio/*,.3gp,.amr,.m4a" hidden
         onChange={(e) => {

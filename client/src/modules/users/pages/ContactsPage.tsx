@@ -89,7 +89,7 @@ export function ContactsPage() {
                   )}
                 </div>
                 <div className="flex flex-col gap-1 text-xs text-muted">
-                  <a href={`mailto:${u.email}`} className="truncate hover:text-accent">{u.email}</a>
+                  <span className="truncate">{u.login}</span>
                   {u.phone ? (
                     <a href={`tel:${u.phone.replace(/[^\d+]/g, '')}`} className="hover:text-accent">{u.phone}</a>
                   ) : (

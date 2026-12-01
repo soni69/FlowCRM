@@ -22,7 +22,7 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   name          TEXT NOT NULL,
-  email         TEXT NOT NULL UNIQUE,
+  login         TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role          TEXT NOT NULL DEFAULT 'manager' CHECK (role IN ('admin','lead','manager')),
   created_at    TEXT NOT NULL DEFAULT (datetime('now'))
@@ -52,7 +52,6 @@ CREATE TABLE IF NOT EXISTS tasks (
   creator_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   parent_id     INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
   sprint_id     INTEGER REFERENCES sprints(id) ON DELETE SET NULL,
-  project_id    INTEGER REFERENCES projects(id) ON DELETE SET NULL,
   lead_id       INTEGER REFERENCES leads(id) ON DELETE SET NULL,
   time_estimate INTEGER NOT NULL DEFAULT 0,
   recurrence    TEXT,
@@ -116,21 +115,6 @@ CREATE TABLE IF NOT EXISTS time_entries (
   comment    TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE TABLE IF NOT EXISTS projects (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  name        TEXT NOT NULL,
-  description TEXT NOT NULL DEFAULT '',
-  goal        TEXT NOT NULL DEFAULT '',
-  due_date    TEXT,
-  color       TEXT NOT NULL DEFAULT '#5e6ad2',
-  lead_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
-);
-CREATE TABLE IF NOT EXISTS project_members (
-  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  PRIMARY KEY (project_id, user_id)
-);
 CREATE TABLE IF NOT EXISTS notifications (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -142,15 +126,6 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read);
-CREATE TABLE IF NOT EXISTS project_stages (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  title      TEXT NOT NULL,
-  owner_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  due_date   TEXT,
-  done       INTEGER NOT NULL DEFAULT 0,
-  position   INTEGER NOT NULL DEFAULT 0
-);
 CREATE TABLE IF NOT EXISTS board_columns (
   id       INTEGER PRIMARY KEY AUTOINCREMENT,
   key      TEXT NOT NULL UNIQUE,
@@ -170,6 +145,13 @@ CREATE TABLE IF NOT EXISTS task_templates (
   priority    TEXT NOT NULL DEFAULT 'medium',
   checklist   TEXT NOT NULL DEFAULT '[]',
   creator_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS report_presets (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  config     TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 -- Режим «Продажи»: воронка лидов
 CREATE TABLE IF NOT EXISTS lead_stages (
@@ -228,8 +210,26 @@ CREATE TABLE IF NOT EXISTS lead_calls (
   started_at     TEXT NOT NULL,
   recording_name TEXT,
   recording_orig TEXT,
+  transcription  TEXT,
+  transcription_status TEXT,
+  transcribe_attempts INTEGER NOT NULL DEFAULT 0,
   created_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS orphan_calls (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id        INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  phone          TEXT NOT NULL DEFAULT '',
+  direction      TEXT NOT NULL DEFAULT 'out' CHECK (direction IN ('in','out')),
+  duration_sec   INTEGER NOT NULL DEFAULT 0,
+  started_at     TEXT NOT NULL,
+  recording_name TEXT,
+  recording_orig TEXT,
+  transcription  TEXT,
+  transcription_status TEXT,
+  transcribe_attempts INTEGER NOT NULL DEFAULT 0,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_orphan_calls_user ON orphan_calls(user_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_status    ON tasks(status);
 CREATE INDEX IF NOT EXISTS idx_tasks_assignee  ON tasks(assignee_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_parent    ON tasks(parent_id);
@@ -249,12 +249,53 @@ export function migrate() {
   db.exec(SCHEMA);
   let taskCols = db.prepare('PRAGMA table_info(tasks)').all().map((c) => c.name);
   if (!taskCols.includes('due_time')) db.exec('ALTER TABLE tasks ADD COLUMN due_time TEXT');
-  if (!taskCols.includes('project_id')) db.exec('ALTER TABLE tasks ADD COLUMN project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL');
-  const projCols = db.prepare('PRAGMA table_info(projects)').all().map((c) => c.name);
-  if (!projCols.includes('goal')) db.exec("ALTER TABLE projects ADD COLUMN goal TEXT NOT NULL DEFAULT ''");
-  if (!projCols.includes('due_date')) db.exec('ALTER TABLE projects ADD COLUMN due_date TEXT');
+
+  // Сущность «проект» убрана из продукта: старые таблицы дропаем,
+  // tasks.project_id — ребилдом (висячий FK иначе ломает любые записи в tasks)
+  if (taskCols.includes('project_id')) {
+    db.pragma('foreign_keys = OFF');
+    db.transaction(() => {
+      db.exec('DROP TABLE IF EXISTS project_stages');
+      db.exec('DROP TABLE IF EXISTS project_members');
+      db.exec('DROP TABLE IF EXISTS projects');
+      db.exec(`CREATE TABLE tasks_new (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        title         TEXT NOT NULL,
+        description   TEXT NOT NULL DEFAULT '',
+        status        TEXT NOT NULL DEFAULT 'new',
+        priority      TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low','medium','high')),
+        start_date    TEXT,
+        due_date      TEXT,
+        due_time      TEXT,
+        assignee_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        creator_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        parent_id     INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
+        sprint_id     INTEGER REFERENCES sprints(id) ON DELETE SET NULL,
+        lead_id       INTEGER REFERENCES leads(id) ON DELETE SET NULL,
+        time_estimate INTEGER NOT NULL DEFAULT 0,
+        recurrence    TEXT,
+        created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+      )`);
+      const keep = ['id','title','description','status','priority','start_date','due_date','due_time','assignee_id','creator_id','parent_id','sprint_id','lead_id','time_estimate','recurrence','created_at','updated_at']
+        .filter((c) => taskCols.includes(c));
+      db.exec(`INSERT INTO tasks_new (${keep.join(',')}) SELECT ${keep.join(',')} FROM tasks`);
+      db.exec('DROP TABLE tasks');
+      db.exec('ALTER TABLE tasks_new RENAME TO tasks');
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_tasks_status   ON tasks(status);
+               CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id);
+               CREATE INDEX IF NOT EXISTS idx_tasks_parent   ON tasks(parent_id);
+               CREATE INDEX IF NOT EXISTS idx_tasks_sprint   ON tasks(sprint_id);
+               CREATE INDEX IF NOT EXISTS idx_tasks_due      ON tasks(due_date);
+               CREATE INDEX IF NOT EXISTS idx_tasks_lead     ON tasks(lead_id)`);
+    })();
+    db.pragma('foreign_keys = ON');
+    taskCols = db.prepare('PRAGMA table_info(tasks)').all().map((c) => c.name);
+  }
   const userCols2 = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!userCols2.includes('telegram_chat_id')) db.exec('ALTER TABLE users ADD COLUMN telegram_chat_id TEXT');
+  // email → login: вход без почты
+  if (userCols2.includes('email')) db.exec('ALTER TABLE users RENAME COLUMN email TO login');
 
   // Новые роли: member→manager, manager→lead (через временную метку)
   const usersSql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get()?.sql ?? '';
@@ -263,7 +304,7 @@ export function migrate() {
     db.exec(`CREATE TABLE users_new (
       id            INTEGER PRIMARY KEY AUTOINCREMENT,
       name          TEXT NOT NULL,
-      email         TEXT NOT NULL UNIQUE,
+      login         TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
       role          TEXT NOT NULL DEFAULT 'manager' CHECK (role IN ('admin','lead','manager')),
       phone         TEXT,
@@ -271,7 +312,7 @@ export function migrate() {
       created_at    TEXT NOT NULL DEFAULT (datetime('now'))
     )`);
     const ucols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
-    const keep = ['id','name','email','password_hash','role','phone','telegram','created_at'].filter((c) => ucols.includes(c));
+    const keep = ['id','name','login','password_hash','role','phone','telegram','created_at'].filter((c) => ucols.includes(c));
     // ремап ролей прямо в SELECT (member→manager, manager→lead)
     const sel = keep.map((c) => c === 'role'
       ? `CASE role WHEN 'manager' THEN 'lead' WHEN 'member' THEN 'manager' ELSE role END`
@@ -315,6 +356,13 @@ export function migrate() {
   if (!colCols.includes('allowed_to')) db.exec('ALTER TABLE board_columns ADD COLUMN allowed_to TEXT');
   if (!colCols.includes('auto_subtasks')) db.exec("ALTER TABLE board_columns ADD COLUMN auto_subtasks TEXT NOT NULL DEFAULT '[]'");
 
+  for (const tbl of ['lead_calls', 'orphan_calls']) {
+    const cols = db.prepare(`PRAGMA table_info(${tbl})`).all().map((c) => c.name);
+    if (!cols.includes('transcription')) db.exec(`ALTER TABLE ${tbl} ADD COLUMN transcription TEXT`);
+    if (!cols.includes('transcription_status')) db.exec(`ALTER TABLE ${tbl} ADD COLUMN transcription_status TEXT`);
+    if (!cols.includes('transcribe_attempts')) db.exec(`ALTER TABLE ${tbl} ADD COLUMN transcribe_attempts INTEGER NOT NULL DEFAULT 0`);
+  }
+
   // Статусы стали динамическими — убираем CHECK со tasks.status ребилдом
   const tableSql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='tasks'").get()?.sql ?? '';
   if (/CHECK\s*\(\s*status\s+IN/i.test(tableSql)) {
@@ -334,14 +382,13 @@ export function migrate() {
         creator_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         parent_id     INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
         sprint_id     INTEGER REFERENCES sprints(id) ON DELETE SET NULL,
-        project_id    INTEGER REFERENCES projects(id) ON DELETE SET NULL,
-  project_id    INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+        lead_id       INTEGER REFERENCES leads(id) ON DELETE SET NULL,
         time_estimate INTEGER NOT NULL DEFAULT 0,
         recurrence    TEXT,
         created_at    TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
       )`);
-      const keep = ['id','title','description','status','priority','start_date','due_date','due_time','assignee_id','creator_id','parent_id','sprint_id','project_id','time_estimate','recurrence','created_at','updated_at']
+      const keep = ['id','title','description','status','priority','start_date','due_date','due_time','assignee_id','creator_id','parent_id','sprint_id','lead_id','time_estimate','recurrence','created_at','updated_at']
         .filter((c) => cols.includes(c));
       db.exec(`INSERT INTO tasks_new (${keep.join(',')}) SELECT ${keep.join(',')} FROM tasks`);
       db.exec('DROP TABLE tasks');
